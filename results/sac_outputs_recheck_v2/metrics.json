@@ -1,0 +1,15 @@
+{
+  "seed": 42,
+  "episodes": 32,
+  "train_episode_count": 22,
+  "val_episode_count": 5,
+  "test_episode_count": 5,
+  "total_timesteps": 20000,
+  "buffer_size": 20506,
+  "expert_prefill_transitions": 506,
+  "best_val_return": -47502.70841828642,
+  "test_mean_return": -47969.89629440898,
+  "test_mean_cost_proxy": 47969.89629440898,
+  "test_zero_mean_return": -160245.42284972855,
+  "test_expert_mean_return": -65689.72313530938
+}

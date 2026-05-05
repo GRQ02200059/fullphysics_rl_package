@@ -1,0 +1,37 @@
+{
+  "input_dir": "mode\\ppo_outputs_fullphysics_500k",
+  "episode_id": 6,
+  "metrics": {
+    "seed": 42,
+    "episodes": 224,
+    "train_episode_count": 157,
+    "val_episode_count": 34,
+    "test_episode_count": 33,
+    "total_timesteps": 500000,
+    "rollout_steps": 2048,
+    "update_epochs": 8,
+    "minibatch_size": 512,
+    "best_val_return": -69628.20082181174,
+    "test_mean_return": -69736.93426006161,
+    "test_mean_cost_proxy": 69736.89095883686,
+    "test_zero_mean_return": -105587.33856632678
+  },
+  "policy_summary": [
+    {
+      "policy": "ppo_test",
+      "mean_green_share": 0.5804617117518859,
+      "total_grid_co2": 536140.8131940911,
+      "total_p_buy": 934531.6597421842,
+      "total_elec_cost": 2301279.1381365857,
+      "total_green_penalty": 0.0
+    },
+    {
+      "policy": "zero",
+      "mean_green_share": 0.1230819605135015,
+      "total_grid_co2": 1589913.7531400258,
+      "total_p_buy": 2771333.019243552,
+      "total_elec_cost": 2247626.4358404246,
+      "total_green_penalty": 1235624.7209201502
+    }
+  ]
+}

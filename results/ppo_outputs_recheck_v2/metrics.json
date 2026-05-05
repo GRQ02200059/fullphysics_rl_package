@@ -1,0 +1,15 @@
+{
+  "seed": 42,
+  "episodes": 32,
+  "train_episode_count": 22,
+  "val_episode_count": 5,
+  "test_episode_count": 5,
+  "total_timesteps": 20000,
+  "rollout_steps": 2048,
+  "update_epochs": 8,
+  "minibatch_size": 512,
+  "best_val_return": -123675.57508289965,
+  "test_mean_return": -117715.89261444416,
+  "test_mean_cost_proxy": 117715.89261444416,
+  "test_zero_mean_return": -160245.42284972855
+}

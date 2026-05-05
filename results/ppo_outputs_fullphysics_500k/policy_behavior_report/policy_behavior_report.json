@@ -1,0 +1,10 @@
+{
+  "input_dir": "mode\\ppo_outputs_fullphysics_500k",
+  "selected_episodes": [
+    47,
+    44,
+    34
+  ],
+  "best_episode": 47,
+  "worst_episode": 34
+}

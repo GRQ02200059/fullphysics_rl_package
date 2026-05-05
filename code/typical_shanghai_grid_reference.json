@@ -1,0 +1,53 @@
+{
+  "meta": {
+    "city": "Shanghai",
+    "voltage_level": "10kV",
+    "tariff_type": "general_commercial_single_part_tou",
+    "tou_policy_source": "https://fgw.sh.gov.cn/fgw_jggl/20221216/e2652e3ab7ee49438d6e82af8880b160.html",
+    "tou_policy_doc_no": "HFGJG-2022-50",
+    "carbon_factor_source": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/W020251231726284332528.pdf"
+  },
+  "seasonal_profiles": {
+    "winter": {
+      "source": "https://www.95598.cn/omg-static/omg-static/99301261104116004479701069757217.pdf",
+      "effective_period": "2025-02-01 to 2025-02-28",
+      "flat_price": 0.7440,
+      "peak_price": 0.8591,
+      "valley_price": 0.4392,
+      "green_premium_per_kwh": 0.00551,
+      "green_premium_source": "https://www.nea.gov.cn/20260305/f7d78bfc2f0f4566b56260a1b2bea008/c.html"
+    },
+    "summer": {
+      "source": "https://www.95598.cn/omg-static/omg-static/99306271112127678297901252600920.pdf",
+      "effective_period": "2025-07-01 to 2025-07-31",
+      "flat_price": 0.7844,
+      "peak_price": 0.9257,
+      "valley_price": 0.4664,
+      "green_premium_per_kwh": 0.00566,
+      "green_premium_source": "https://www.nea.gov.cn/20250919/23b1f94d194845f8a2ef6db800e00628/c.html"
+    },
+    "shoulder": {
+      "source": "https://www.95598.cn/omg-static/omg-static/99304261625199024254900881651077.pdf",
+      "effective_period": "2024-05-01 to 2024-05-31",
+      "flat_price": 0.7858,
+      "peak_price": 0.9065,
+      "valley_price": 0.4664,
+      "green_premium_per_kwh": 0.00231,
+      "green_premium_source": "https://www.nea.gov.cn/20250530/14283bd1cca64492b9a8ec20194936aa/c.html"
+    }
+  },
+  "carbon_factors": {
+    "province_2023": {
+      "source": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/W020251231726284332528.pdf",
+      "year": 2023,
+      "value": 0.5737,
+      "unit": "kgCO2_per_kWh"
+    },
+    "east_china_region_2023": {
+      "source": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202512/W020251231726284332528.pdf",
+      "year": 2023,
+      "value": 0.5500,
+      "unit": "kgCO2_per_kWh"
+    }
+  }
+}
