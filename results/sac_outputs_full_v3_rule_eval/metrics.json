@@ -1,0 +1,14 @@
+{
+  "seed": 42,
+  "episodes": 224,
+  "train_episode_count": 157,
+  "val_episode_count": 34,
+  "test_episode_count": 33,
+  "eval_only": true,
+  "checkpoint": "results/sac_outputs_full_v3/final_sac_model.pt",
+  "test_mean_return": -30079.727785965766,
+  "test_mean_cost_proxy": 30079.727785965766,
+  "test_rule_mean_return": -206857.799557467,
+  "test_zero_mean_return": -169277.1765873993,
+  "test_expert_mean_return": -97829.7476122826
+}

@@ -1,0 +1,19 @@
+{
+  "seed": 42,
+  "episodes": 224,
+  "train_episode_count": 157,
+  "val_episode_count": 34,
+  "test_episode_count": 33,
+  "total_timesteps": 500000,
+  "buffer_size": 200000,
+  "expert_prefill_transitions": 3611,
+  "planner_enabled": false,
+  "planner_depth": 2,
+  "planner_beam_width": 32,
+  "best_val_return": -30595.031919300982,
+  "test_mean_return": -30079.727785965766,
+  "test_mean_cost_proxy": 30079.727785965766,
+  "test_zero_mean_return": -169277.1765873993,
+  "test_expert_mean_return": -97829.7476122826,
+  "test_planner_mean_return": 0.0
+}

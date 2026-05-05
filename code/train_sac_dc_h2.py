@@ -579,12 +579,14 @@ def evaluate_rollout_planner(
     return evaluate_policy(policy_name, env, episode_ids, planner_policy)
 
 
-def simple_rule_policy(obs: np.ndarray, env: ScenarioSamplerEnv) -> np.ndarray:
-    state = env.env.state
+def simple_rule_policy(obs: np.ndarray, env_like) -> np.ndarray:
+    base_env = env_like.env if hasattr(env_like, "env") else env_like
+    state = base_env.state
     if state is None:
-        return np.zeros(env.action_dim, dtype=np.float32)
+        action_dim = env_like.action_dim if hasattr(env_like, "action_dim") else base_env.action_dim
+        return np.zeros(action_dim, dtype=np.float32)
 
-    params = env.env.params
+    params = base_env.params
     t = state.t
     queue = float(state.queue)
     h_dem = float(params.H_dem[t])
@@ -592,7 +594,7 @@ def simple_rule_policy(obs: np.ndarray, env: ScenarioSamplerEnv) -> np.ndarray:
     price_buy = float(params.price_buy[t])
     price_green = float(params.price_green[t])
 
-    action = np.zeros(env.action_dim, dtype=np.float32)
+    action = np.zeros(9, dtype=np.float32)
 
     if queue > 0.0:
         if p_re > 0.25 * max(1e-6, params.P_grid_max) or price_buy <= np.quantile(np.asarray(params.price_buy, dtype=np.float64), 0.35):
@@ -628,6 +630,75 @@ def simple_rule_policy(obs: np.ndarray, env: ScenarioSamplerEnv) -> np.ndarray:
         action[8] = 1.0
 
     return np.clip(action, -1.0, 1.0).astype(np.float32)
+
+
+def rollout_policy_on_env(policy_name: str, env: DCH2RLEnv, policy_fn) -> tuple[pd.DataFrame, dict[str, float]]:
+    obs, _ = env.reset(seed=42)
+    done = False
+    step = 0
+    total_reward = 0.0
+    total_cost = 0.0
+    rows: list[dict[str, float | int | str]] = []
+    while not done:
+        action = np.asarray(policy_fn(obs, step), dtype=np.float32)
+        next_obs, reward, terminated, truncated, info = env.step(action)
+        done = bool(terminated or truncated)
+        total_reward += float(reward)
+        total_cost += build_cost_proxy(info)
+        row = {
+            "policy": policy_name,
+            "t": int(step),
+            "reward": float(reward),
+            "cost_proxy": float(build_cost_proxy(info)),
+            "P_buy": float(info.get("P_buy", 0.0)),
+            "P_green_buy": float(info.get("P_green_buy", 0.0)),
+            "P_fc": float(info.get("P_fc", 0.0)),
+            "P_hp": float(info.get("P_hp", 0.0)),
+            "P_el": float(info.get("P_el", 0.0)),
+            "Q": float(info.get("Q", 0.0)),
+            "green_share": float(info.get("green_share", 0.0)),
+            "H_sup": float(info.get("H_sup", 0.0)),
+            "H_dem": float(env.params.H_dem[step]),
+            "S_src": float(info.get("S_src", 0.0)),
+            "S_loc": float(info.get("S_loc", 0.0)),
+            "E_hot": float(info.get("E_hot", 0.0)),
+            "E_cold": float(info.get("E_cold", 0.0)),
+            "objective_cost": float(info.get("objective_cost", 0.0)),
+        }
+        for idx, action_name in enumerate(ACTION_NAMES):
+            row[action_name] = float(action[idx])
+        rows.append(row)
+        obs = next_obs
+        step += 1
+    return pd.DataFrame(rows), {"return": total_reward, "cost_proxy": total_cost, "steps": step}
+
+
+def plot_annual_operation_curves(output_dir: Path, annual_df: pd.DataFrame) -> None:
+    if annual_df.empty:
+        return
+    fig, axes = plt.subplots(4, 1, figsize=(15, 12), sharex=True)
+    for policy_name, frame in annual_df.groupby("policy"):
+        axes[0].plot(frame["t"], frame["P_buy"], label=f"{policy_name}:P_buy")
+        axes[0].plot(frame["t"], frame["P_fc"], label=f"{policy_name}:P_fc", alpha=0.8)
+        axes[1].plot(frame["t"], frame["P_hp"], label=f"{policy_name}:P_hp")
+        axes[1].plot(frame["t"], frame["P_el"], label=f"{policy_name}:P_el", alpha=0.8)
+        axes[2].plot(frame["t"], frame["Q"], label=f"{policy_name}:Q")
+        axes[2].plot(frame["t"], frame["green_share"], label=f"{policy_name}:green_share", alpha=0.8)
+        axes[3].plot(frame["t"], frame["H_sup"], label=f"{policy_name}:H_sup")
+    first_policy = next(iter(annual_df.groupby("policy")))[1]
+    axes[3].plot(first_policy["t"], first_policy["H_dem"], label="H_dem", linestyle="--", color="#111111")
+    axes[0].set_title("Annual Operation Curves")
+    axes[0].set_ylabel("Electric power")
+    axes[1].set_ylabel("HP / Electrolyzer")
+    axes[2].set_ylabel("Queue / Green share")
+    axes[3].set_ylabel("Heat")
+    axes[3].set_xlabel("Hour")
+    for ax in axes:
+        ax.grid(alpha=0.25)
+        ax.legend(frameon=False, ncol=3)
+    fig.tight_layout()
+    fig.savefig(output_dir / "annual_operation_curves.png", dpi=160)
+    plt.close(fig)
 
 
 def replay_expert_transitions(
@@ -862,6 +933,10 @@ def main() -> None:
     parser.add_argument("--planner_depth", type=int, default=2)
     parser.add_argument("--planner_beam_width", type=int, default=32)
     parser.add_argument("--enable_planner_baseline", type=int, default=0)
+    parser.add_argument("--checkpoint", default="")
+    parser.add_argument("--eval_only", type=int, default=0)
+    parser.add_argument("--annual_rollout", type=int, default=0)
+    parser.add_argument("--annual_horizon_hours", type=int, default=24 * 365)
     parser.add_argument("--eval_interval", type=int, default=2500)
     args = parser.parse_args()
 
@@ -895,12 +970,26 @@ def main() -> None:
 
     obs_dim = train_env.obs_dim
     action_dim = train_env.action_dim
+    checkpoint = None
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if args.checkpoint:
+        checkpoint = torch.load(args.checkpoint, map_location=device)
+
     normalizer = RunningNormalizer(obs_dim)
     if expert_train_transitions:
         obs_stack = np.vstack([transition.obs for transition in expert_train_transitions] + [transition.next_obs for transition in expert_train_transitions])
         normalizer.update_batch(obs_stack)
+    if checkpoint is not None:
+        checkpoint_normalizer = checkpoint.get("normalizer", {})
+        if checkpoint_normalizer:
+            normalizer.count = float(checkpoint_normalizer.get("count", normalizer.count))
+            normalizer.mean = np.asarray(checkpoint_normalizer.get("mean", normalizer.mean.tolist()), dtype=np.float64)
+            saved_std = np.asarray(checkpoint_normalizer.get("std", normalizer.std.tolist()), dtype=np.float64)
+            if normalizer.count > 1:
+                normalizer.m2 = np.square(saved_std) * max(1.0, normalizer.count - 1.0)
+            else:
+                normalizer.m2 = np.ones(obs_dim, dtype=np.float64)
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     agent = SACAgent(
         obs_dim=obs_dim,
         action_dim=action_dim,
@@ -909,10 +998,12 @@ def main() -> None:
         tau=args.tau,
         lr=args.lr,
     )
+    if checkpoint is not None:
+        agent.load_state(checkpoint["agent_state"])
 
     expert_obs = np.vstack([transition.obs for transition in expert_train_transitions]) if expert_train_transitions else np.zeros((0, obs_dim), dtype=np.float32)
     expert_actions = np.vstack([transition.action for transition in expert_train_transitions]) if expert_train_transitions else np.zeros((0, action_dim), dtype=np.float32)
-    bc_history = agent.pretrain_behavior(expert_obs, expert_actions, normalizer, args.bc_epochs, args.bc_batch_size)
+    bc_history = [] if args.eval_only else agent.pretrain_behavior(expert_obs, expert_actions, normalizer, args.bc_epochs, args.bc_batch_size)
 
     def sample_expert_batch(batch_size: int) -> tuple[np.ndarray, np.ndarray] | None:
         if len(expert_obs) == 0:
@@ -975,6 +1066,111 @@ def main() -> None:
 
     zero_val_summary, _ = evaluate_policy("zero", val_env, split_ids["val"], zero_policy)
     eval_rows.append({"timesteps": 0, "policy": "zero", "mean_return": float(zero_val_summary["return"].mean()), "mean_cost_proxy": float(zero_val_summary["cost_proxy"].mean())})
+
+    def sac_policy(current_obs: np.ndarray, _episode_id: int, _step: int) -> np.ndarray:
+        return agent.act(current_obs, normalizer, deterministic=True)
+
+    if args.eval_only:
+        sac_val_summary, _ = evaluate_policy("sac_val", val_env, split_ids["val"], sac_policy)
+        eval_rows.append(
+            {
+                "timesteps": 0,
+                "policy": "sac_val",
+                "mean_return": float(sac_val_summary["return"].mean()),
+                "mean_cost_proxy": float(sac_val_summary["cost_proxy"].mean()),
+            }
+        )
+
+        sac_test_summary, sac_test_trace = evaluate_policy("sac_test", test_env, split_ids["test"], sac_policy)
+
+        def rule_test_policy(obs_input: np.ndarray, _episode_id: int, _step: int) -> np.ndarray:
+            return simple_rule_policy(obs_input, test_env)
+
+        rule_test_summary, rule_test_trace = evaluate_policy("rule", test_env, split_ids["test"], rule_test_policy)
+        zero_test_summary, zero_test_trace = evaluate_policy("zero", test_env, split_ids["test"], zero_policy)
+        expert_test_trace = pd.DataFrame()
+        if not expert_test_summary.empty:
+            _, expert_test_trace = evaluate_policy(
+                "expert",
+                test_env,
+                split_ids["test"],
+                lambda _obs, episode_id, step: expert_row_to_action(
+                    expert_df[(expert_df["episode_id"] == int(episode_id)) & (expert_df["t"] == int(step))].iloc[0],
+                    library.get_params(int(episode_id)),
+                ),
+            )
+
+        summary_frames = [
+            expert_train_summary.assign(split="train"),
+            expert_val_summary.assign(split="val"),
+            expert_test_summary.assign(split="test"),
+            rule_test_summary.assign(split="test"),
+            sac_test_summary.assign(split="test"),
+            zero_test_summary.assign(split="test"),
+        ]
+        summary_df = pd.concat(summary_frames, ignore_index=True)
+        summary_df.to_csv(output_dir / "policy_episode_summary.csv", index=False)
+
+        trace_df = pd.concat([sac_test_trace, rule_test_trace, zero_test_trace, expert_test_trace], ignore_index=True)
+        trace_df.to_csv(output_dir / "policy_rollout_traces.csv", index=False)
+
+        eval_df = pd.DataFrame(eval_rows)
+        eval_df.to_csv(output_dir / "eval_history.csv", index=False)
+        plot_training(output_dir, pd.DataFrame(), pd.DataFrame(), eval_df)
+        if split_ids["test"]:
+            plot_rollout_comparison(output_dir, trace_df, split_ids["test"][0])
+
+        final_metrics = {
+            "seed": args.seed,
+            "episodes": args.episodes,
+            "train_episode_count": len(split_ids["train"]),
+            "val_episode_count": len(split_ids["val"]),
+            "test_episode_count": len(split_ids["test"]),
+            "eval_only": True,
+            "checkpoint": args.checkpoint,
+            "test_mean_return": float(sac_test_summary["return"].mean()),
+            "test_mean_cost_proxy": float(sac_test_summary["cost_proxy"].mean()),
+            "test_rule_mean_return": float(rule_test_summary["return"].mean()),
+            "test_zero_mean_return": float(zero_test_summary["return"].mean()),
+            "test_expert_mean_return": float(expert_test_summary["return"].mean()) if not expert_test_summary.empty else 0.0,
+        }
+        save_json(output_dir / "metrics.json", final_metrics)
+        print(f"saved_to={output_dir}", flush=True)
+        return
+
+    if args.annual_rollout:
+        annual_params = load_params_from_csv(str(dataset_csv), horizon_hours=int(args.annual_horizon_hours))
+        annual_env_sac = DCH2RLEnv(params=annual_params)
+        annual_sac_df, annual_sac_metrics = rollout_policy_on_env(
+            "sac",
+            annual_env_sac,
+            lambda obs, step: agent.act(obs, normalizer, deterministic=True),
+        )
+
+        annual_env_rule = DCH2RLEnv(params=annual_params)
+        annual_rule_df, annual_rule_metrics = rollout_policy_on_env(
+            "rule",
+            annual_env_rule,
+            lambda obs, step: simple_rule_policy(obs, annual_env_rule),
+        )
+
+        annual_df = pd.concat([annual_sac_df, annual_rule_df], ignore_index=True)
+        annual_df.to_csv(output_dir / "annual_rollout_curves.csv", index=False)
+        plot_annual_operation_curves(output_dir, annual_df)
+
+        annual_metrics = {
+            "seed": args.seed,
+            "annual_rollout": True,
+            "annual_horizon_hours": int(annual_params.T),
+            "checkpoint": args.checkpoint,
+            "sac_return": float(annual_sac_metrics["return"]),
+            "sac_cost_proxy": float(annual_sac_metrics["cost_proxy"]),
+            "rule_return": float(annual_rule_metrics["return"]),
+            "rule_cost_proxy": float(annual_rule_metrics["cost_proxy"]),
+        }
+        save_json(output_dir / "annual_metrics.json", annual_metrics)
+        print(f"saved_to={output_dir}", flush=True)
+        return
 
     obs, info = train_env.reset(seed=args.seed)
     normalizer.update_batch(obs[None, :])

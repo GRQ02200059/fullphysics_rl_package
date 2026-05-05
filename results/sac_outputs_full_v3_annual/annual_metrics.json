@@ -1,0 +1,10 @@
+{
+  "seed": 42,
+  "annual_rollout": true,
+  "annual_horizon_hours": 23,
+  "checkpoint": "results/sac_outputs_full_v3/final_sac_model.pt",
+  "sac_return": -31798.134981946198,
+  "sac_cost_proxy": 31798.134981946198,
+  "rule_return": -180761.6450527298,
+  "rule_cost_proxy": 180761.6450527298
+}
